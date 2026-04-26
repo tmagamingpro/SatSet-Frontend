@@ -12,10 +12,15 @@ const ProviderHome = () => {
   const [activeTab, setActiveTab] = useState("dashboard");
   const [editScheduleMode, setEditScheduleMode] = useState(false);
   const [editedSchedule, setEditedSchedule] = useState(null);
-  const { currentUser, orders, reviews, portfolioItems, availability, updateUser, showToast, setScreen, addPortfolioItem } = useApp();
+  const { currentUser, users, orders, reviews, portfolioItems, availability, updateUser, showToast, setScreen, addPortfolioItem } = useApp();
 
   const myJobs = orders.filter((o) => o.providerId === currentUser?.id);
-  const myReviews = reviews.filter((r) => r.providerId === currentUser?.id);
+  const myReviews = reviews
+    .filter((r) => r.providerId === currentUser?.id)
+    .map((review) => ({
+      ...review,
+      customerName: users.find((user) => user.id === review.customerId)?.name || "Pelanggan",
+    }));
   const myPortfolio = portfolioItems
     .filter((p) => p.providerId === currentUser?.id)
     .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());

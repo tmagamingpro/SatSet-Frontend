@@ -39,6 +39,33 @@ const toRoleLabel = (role = "") => {
   return "Pengguna";
 };
 
+const syncProviderStats = (baseUsers, sourceOrders, sourceReviews) => {
+  let changed = false;
+  const nextUsers = baseUsers.map((user) => {
+    if (user.role !== "penyedia") return user;
+    const providerReviews = (sourceReviews || []).filter((review) => review.providerId === user.id);
+    const averageRating =
+      providerReviews.length > 0
+        ? providerReviews.reduce((sum, review) => sum + Number(review.rating || 0), 0) / providerReviews.length
+        : 0;
+    const roundedRating = parseFloat(averageRating.toFixed(1));
+    const totalJobs = (sourceOrders || []).filter((order) => order.providerId === user.id && order.status === "selesai")
+      .length;
+
+    if (Number(user.rating || 0) === roundedRating && Number(user.totalJobs || 0) === totalJobs) {
+      return user;
+    }
+
+    changed = true;
+    return {
+      ...user,
+      rating: roundedRating,
+      totalJobs,
+    };
+  });
+  return changed ? nextUsers : baseUsers;
+};
+
 export const AppProvider = ({ children }) => {
   const [users, setUsers] = useState([]);
   const [orders, setOrders] = useState([]);
@@ -104,6 +131,26 @@ export const AppProvider = ({ children }) => {
   useEffect(() => {
     bootstrap();
   }, [bootstrap]);
+
+  useEffect(() => {
+    setUsers((prev) => syncProviderStats(prev, orders, reviews));
+  }, [orders, reviews]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    const latestUser = users.find((user) => user.id === currentUser.id);
+    if (latestUser && latestUser !== currentUser) {
+      setCurrentUser(latestUser);
+    }
+  }, [users, currentUser]);
+
+  useEffect(() => {
+    if (!selectedProvider) return;
+    const latestProvider = users.find((user) => user.id === selectedProvider.id);
+    if (latestProvider && latestProvider !== selectedProvider) {
+      setSelectedProvider(latestProvider);
+    }
+  }, [users, selectedProvider]);
 
   const login = async ({ email, password }) => {
     const normalizedEmail = (email || "").trim().toLowerCase();
@@ -395,6 +442,85 @@ export const AppProvider = ({ children }) => {
     return exists;
   };
 
+  const addReview = async (payload) => {
+    const data = payload || {};
+    const providerId = Number(data.providerId);
+    const customerId = Number(data.customerId);
+    const orderId = Number(data.orderId);
+    const parsedRating = Number(data.rating);
+    const rating = Number.isFinite(parsedRating) ? Math.min(5, Math.max(1, parsedRating)) : 5;
+    const comment = String(data.comment || "").trim();
+
+    const provider = users.find((user) => user.id === providerId);
+    const customer = users.find((user) => user.id === customerId);
+    const order = orders.find((o) => o.id === orderId && o.providerId === providerId && o.customerId === customerId);
+
+    if (!provider || !customer || !order) {
+      showToast("Data tidak valid untuk membuat review.", "error");
+      return false;
+    }
+
+    if (order.status !== "selesai") {
+      showToast("Review hanya bisa diberikan untuk pesanan yang sudah selesai.", "error");
+      return false;
+    }
+
+    const existingReview = reviews.find(
+      (item) => item.orderId === orderId && item.providerId === providerId && item.customerId === customerId,
+    );
+    const review = {
+      id: existingReview?.id ?? nextIdFrom(reviews),
+      orderId,
+      providerId,
+      customerId,
+      rating,
+      comment,
+      createdAt: nowIso(),
+    };
+
+    const nextReviews = existingReview
+      ? reviews.map((item) => (item.id === existingReview.id ? review : item))
+      : [...reviews, review];
+    setReviews(nextReviews);
+
+    const providerReviews = nextReviews.filter((r) => r.providerId === providerId);
+    const newAverageRating =
+      providerReviews.length > 0
+        ? providerReviews.reduce((sum, r) => sum + r.rating, 0) / providerReviews.length
+        : provider.rating || 0;
+    const roundedRating = parseFloat(newAverageRating.toFixed(1));
+
+    setUsers((prev) =>
+      prev.map((user) => {
+        if (user.id !== providerId) return user;
+        return {
+          ...user,
+          rating: roundedRating,
+        };
+      }),
+    );
+
+    if (currentUser?.id === providerId) {
+      setCurrentUser((prev) => ({
+        ...prev,
+        rating: roundedRating,
+      }));
+    }
+    if (selectedProvider?.id === providerId) {
+      setSelectedProvider((prev) => (prev ? { ...prev, rating: roundedRating } : prev));
+    }
+
+    addNotification(
+      providerId,
+      existingReview
+        ? `${customer.name} memperbarui review menjadi ${rating} bintang.`
+        : `Anda mendapatkan review ${rating} bintang dari ${customer.name}.`,
+      "new_review",
+    );
+
+    return true;
+  };
+
   const ctx = {
     users,
     orders,
@@ -435,6 +561,7 @@ export const AppProvider = ({ children }) => {
     addReport,
     addPortfolioItem,
     updateReport,
+    addReview,
   };
 
   return <AppContext.Provider value={ctx}>{children}</AppContext.Provider>;

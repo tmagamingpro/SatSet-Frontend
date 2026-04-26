@@ -9,7 +9,7 @@ import AppIcon from "../../components/AppIcon";
 import { formatRupiah, formatDate } from "../../utils/format";
 
 const Orders = () => {
-  const { orders, currentUser, users, statusColors, updateOrder, addReport, showToast } = useApp();
+  const { orders, currentUser, users, statusColors, updateOrder, addReport, showToast, addReview } = useApp();
   const [filter, setFilter] = useState("semua");
   const [showReport, setShowReport] = useState(false);
   const [showRating, setShowRating] = useState(false);
@@ -68,6 +68,7 @@ const Orders = () => {
       paymentRecordedAt: new Date().toISOString(),
     });
     showToast("Pekerjaan dikonfirmasi selesai dan pembayaran langsung tercatat.", "success");
+    setSelectedOrder(order);
     setShowRating(true);
   };
   const handleSubmitReport = async () => {
@@ -83,6 +84,28 @@ const Orders = () => {
     showToast("Laporan berhasil dikirim!", "success");
     setShowReport(false);
     setReport("");
+  };
+
+  const handleSubmitRating = async () => {
+    if (!selectedOrder) {
+      showToast("Data pesanan tidak ditemukan.", "error");
+      return;
+    }
+
+    const success = await addReview({
+      orderId: selectedOrder.id,
+      providerId: selectedOrder.providerId,
+      customerId: currentUser?.id,
+      rating,
+      comment: review.trim(),
+    });
+
+    if (!success) return;
+    showToast(`Rating ${rating} bintang berhasil diberikan!`, "success");
+    setShowRating(false);
+    setRating(5);
+    setReview("");
+    setSelectedOrder(null);
   };
 
   return (
@@ -192,7 +215,7 @@ const Orders = () => {
             <textarea value={review} onChange={e => setReview(e.target.value)} rows={3} placeholder="Tuliskan pengalaman Anda..."
               className="w-full px-3.5 py-2.5 border-2 border-gray-200 rounded-lg text-sm resize-none" />
           </div>
-          <Button fullWidth size="lg" onClick={() => { showToast(`Rating ${rating} berhasil diberikan!`, "success"); setShowRating(false); }} icon={<AppIcon name="star" size={14} />}>Kirim Penilaian</Button>
+          <Button fullWidth size="lg" onClick={handleSubmitRating} icon={<AppIcon name="star" size={14} />}>Kirim Penilaian</Button>
         </div>
       </Modal>
 

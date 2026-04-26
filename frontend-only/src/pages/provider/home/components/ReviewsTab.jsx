@@ -37,13 +37,19 @@ const ReviewsTab = ({ avgRating, myReviews }) => (
       </Card>
     ) : (
       <div className="space-y-3">
-        {myReviews.slice(0, 10).map((review) => (
+        {[...myReviews]
+          .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+          .slice(0, 10)
+          .map((review) => (
           <Card key={review.id} className="p-4">
             <div className="flex items-start justify-between gap-3 mb-2">
-              <Stars rating={review.rating} />
-              <p className="text-[11px] text-gray-400">{new Date(review.createdAt).toLocaleDateString()}</p>
+              <div>
+                <Stars rating={review.rating} />
+                <p className="text-xs font-semibold text-slate-700 mt-1">{review.customerName || "Pelanggan"}</p>
+              </div>
+              <p className="text-[11px] text-gray-400">{new Date(review.createdAt).toLocaleDateString("id-ID")}</p>
             </div>
-            <p className="text-sm text-gray-700">{review.comment}</p>
+            <p className="text-sm text-gray-700">{review.comment || "Pelanggan tidak menuliskan ulasan."}</p>
           </Card>
         ))}
       </div>
